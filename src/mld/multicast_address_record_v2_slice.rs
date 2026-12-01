@@ -1,5 +1,4 @@
 use super::{MulticastAddressRecordType, MulticastAddressRecordV2Header};
-use crate::get_unchecked_be_u16;
 use etherparse::{
     err::{Layer, LenError},
     LenSource,
@@ -34,10 +33,8 @@ impl<'a> MulticastAddressRecordV2Slice<'a> {
             });
         }
 
-        // SAFETY: length checked above to be >= 20.
-        let aux_data_len = unsafe { *slice.get_unchecked(1) };
-        let num_of_sources =
-            u16::from_be_bytes(unsafe { [*slice.get_unchecked(2), *slice.get_unchecked(3)] });
+        let aux_data_len = slice[1];
+        let num_of_sources = u16::from_be_bytes([slice[2], slice[3]]);
 
         let record_len = MulticastAddressRecordV2Header::LEN
             + usize::from(num_of_sources) * 16
@@ -71,22 +68,19 @@ impl<'a> MulticastAddressRecordV2Slice<'a> {
     /// Returns the record type.
     #[inline]
     pub fn record_type(&self) -> MulticastAddressRecordType {
-        // SAFETY: from_slice guarantees at least 20 bytes.
-        MulticastAddressRecordType(unsafe { *self.slice.get_unchecked(0) })
+        MulticastAddressRecordType(self.slice[0])
     }
 
     /// Returns the auxiliary data length in units of 32-bit words.
     #[inline]
     pub fn aux_data_len(&self) -> u8 {
-        // SAFETY: from_slice guarantees at least 20 bytes.
-        unsafe { *self.slice.get_unchecked(1) }
+        self.slice[1]
     }
 
     /// Returns the number of IPv6 source addresses.
     #[inline]
     pub fn num_of_sources(&self) -> u16 {
-        // SAFETY: from_slice guarantees at least 20 bytes.
-        unsafe { get_unchecked_be_u16(self.slice.as_ptr().add(2)) }
+        u16::from_be_bytes([self.slice[2], self.slice[3]])
     }
 
     /// Returns the IPv6 multicast address.
@@ -102,8 +96,7 @@ impl<'a> MulticastAddressRecordV2Slice<'a> {
     pub fn source_addrs_bytes(&self) -> &'a [u8] {
         let start = MulticastAddressRecordV2Header::LEN;
         let len = usize::from(self.num_of_sources()) * 16;
-        // SAFETY: from_slice validated the total record length.
-        unsafe { core::slice::from_raw_parts(self.slice.as_ptr().add(start), len) }
+        &self.slice[start..start + len]
     }
 
     /// Returns an iterator over the IPv6 source addresses as `[u8; 16]` arrays.
@@ -121,8 +114,7 @@ impl<'a> MulticastAddressRecordV2Slice<'a> {
     pub fn aux_data(&self) -> &'a [u8] {
         let start = MulticastAddressRecordV2Header::LEN + usize::from(self.num_of_sources()) * 16;
         let len = usize::from(self.aux_data_len()) * 4;
-        // SAFETY: from_slice validated the total record length.
-        unsafe { core::slice::from_raw_parts(self.slice.as_ptr().add(start), len) }
+        &self.slice[start..start + len]
     }
 
     /// Returns the full slice of this multicast address record.

@@ -5,6 +5,7 @@
 
 #![cfg_attr(not(feature = "std"), no_std)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
+#![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
 #[cfg(feature = "alloc")]
@@ -25,13 +26,3 @@ pub use packet_builder::*;
 #[cfg(all(doctest, feature = "std"))]
 #[doc = include_str!("../README.md")]
 mod readme_doctests {}
-
-/// Helper function for reading a big-endian `u16` from a raw pointer.
-///
-/// # Safety
-///
-/// Caller must ensure `ptr` is valid for reads of 2 bytes.
-#[inline]
-pub(crate) unsafe fn get_unchecked_be_u16(ptr: *const u8) -> u16 {
-    u16::from_be_bytes([*ptr, *ptr.add(1)])
-}

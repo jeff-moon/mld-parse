@@ -1,4 +1,4 @@
-use crate::{get_unchecked_be_u16, mld::*};
+use crate::mld::*;
 
 /// Zero-copy slice of an MLDv2 "Multicast Listener Query" (type `130`, at
 /// least 28 octets long) including the IPv6 source address list.
@@ -8,18 +8,10 @@ pub struct ListenerQueryWithSourcesSlice<'a> {
 }
 
 impl<'a> ListenerQueryWithSourcesSlice<'a> {
-    /// Creates a slice from bytes without checking that they contain a
-    /// valid MLDv2 query.
-    ///
-    /// # Safety
-    ///
-    /// The caller must guarantee that `slice` contains at least
-    /// `ListenerQueryWithSourcesHeader::LEN + num_of_sources * 16` bytes,
-    /// where `num_of_sources` is the big-endian `u16` at bytes `26..28`.
+    /// Creates a slice from bytes already validated to contain at least
+    /// `ListenerQueryWithSourcesHeader::LEN + num_of_sources * 16` bytes.
     #[inline]
-    pub(crate) unsafe fn from_slice_unchecked(
-        slice: &'a [u8],
-    ) -> ListenerQueryWithSourcesSlice<'a> {
+    pub(crate) fn new(slice: &'a [u8]) -> ListenerQueryWithSourcesSlice<'a> {
         debug_assert!(slice.len() >= ListenerQueryWithSourcesHeader::LEN);
         debug_assert!(
             slice.len()
@@ -32,15 +24,13 @@ impl<'a> ListenerQueryWithSourcesSlice<'a> {
     /// Returns the "checksum" value stored in the MLD header.
     #[inline]
     pub fn checksum(&self) -> u16 {
-        // SAFETY: from_slice_unchecked guarantees at least 28 bytes.
-        unsafe { get_unchecked_be_u16(self.slice.as_ptr().add(2)) }
+        u16::from_be_bytes([self.slice[2], self.slice[3]])
     }
 
     /// The Maximum Response Code field.
     #[inline]
     pub fn max_response_code(&self) -> MaxResponseCode {
-        // SAFETY: from_slice_unchecked guarantees at least 28 bytes.
-        MaxResponseCode(unsafe { get_unchecked_be_u16(self.slice.as_ptr().add(4)) })
+        MaxResponseCode(u16::from_be_bytes([self.slice[4], self.slice[5]]))
     }
 
     /// The multicast address being queried.
@@ -54,8 +44,7 @@ impl<'a> ListenerQueryWithSourcesSlice<'a> {
     /// Raw byte 24 containing "Resv" (flags), "S" & "QRV".
     #[inline]
     pub fn raw_byte_24(&self) -> u8 {
-        // SAFETY: from_slice_unchecked guarantees at least 28 bytes.
-        unsafe { *self.slice.get_unchecked(24) }
+        self.slice[24]
     }
 
     /// Extracts the upper 4 reserved/flag bits from `raw_byte_24`.
@@ -74,26 +63,24 @@ impl<'a> ListenerQueryWithSourcesSlice<'a> {
     /// Extracts the QRV (Querier's Robustness Variable).
     #[inline]
     pub fn qrv(&self) -> Qrv {
-        // SAFETY: Masked to 3 bits (0..=7).
-        unsafe {
-            Qrv::new_unchecked(
-                self.raw_byte_24() & ListenerQueryWithSourcesHeader::RAW_BYTE_24_MASK_QRV,
-            )
+        match Qrv::try_new(
+            self.raw_byte_24() & ListenerQueryWithSourcesHeader::RAW_BYTE_24_MASK_QRV,
+        ) {
+            Ok(v) => v,
+            Err(_) => unreachable!(),
         }
     }
 
     /// QQIC (Querier's Query Interval Code).
     #[inline]
     pub fn qqic(&self) -> u8 {
-        // SAFETY: from_slice_unchecked guarantees at least 28 bytes.
-        unsafe { *self.slice.get_unchecked(25) }
+        self.slice[25]
     }
 
     /// Number of source addresses declared in the query header.
     #[inline]
     pub fn num_of_sources(&self) -> u16 {
-        // SAFETY: from_slice_unchecked guarantees at least 28 bytes.
-        unsafe { get_unchecked_be_u16(self.slice.as_ptr().add(26)) }
+        u16::from_be_bytes([self.slice[26], self.slice[27]])
     }
 
     /// Decodes the fixed fields into an owned [`ListenerQueryWithSourcesHeader`].
@@ -111,11 +98,8 @@ impl<'a> ListenerQueryWithSourcesSlice<'a> {
     /// Returns the raw source address bytes (`num_of_sources * 16` bytes).
     #[inline]
     pub fn source_addrs_bytes(&self) -> &'a [u8] {
-        let payload = self.payload();
         let len = usize::from(self.num_of_sources()) * 16;
-        // SAFETY: `MldSlice::from_slice` guarantees the payload contains
-        // all declared source addresses (num_of_sources * 16 bytes).
-        unsafe { core::slice::from_raw_parts(payload.as_ptr(), len) }
+        &self.payload()[..len]
     }
 
     /// Returns an iterator over the IPv6 source addresses as `[u8; 16]` arrays.
@@ -131,13 +115,7 @@ impl<'a> ListenerQueryWithSourcesSlice<'a> {
     /// Returns the bytes after the 28-byte header (the source address list).
     #[inline]
     pub fn payload(&self) -> &'a [u8] {
-        // SAFETY: from_slice_unchecked guarantees at least 28 bytes.
-        unsafe {
-            core::slice::from_raw_parts(
-                self.slice.as_ptr().add(ListenerQueryWithSourcesHeader::LEN),
-                self.slice.len() - ListenerQueryWithSourcesHeader::LEN,
-            )
-        }
+        &self.slice[ListenerQueryWithSourcesHeader::LEN..]
     }
 
     /// Returns the slice containing the entire MLD message.

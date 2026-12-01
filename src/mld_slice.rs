@@ -4,7 +4,7 @@ use etherparse::{
     Icmpv6Slice, IpNumber, LenSource,
 };
 
-use crate::{get_unchecked_be_u16, mld::*, MldHeader, MldType};
+use crate::{mld::*, MldHeader, MldType};
 
 /// A zero-copy slice of an MLD (Multicast Listener Discovery) packet,
 /// decoded into one variant per message type.
@@ -70,19 +70,13 @@ impl<'a> MldSlice<'a> {
             });
         }
 
-        // SAFETY: length checked above to be >= MldHeader::MIN_LEN (8).
-        let type_u8 = unsafe { *slice.get_unchecked(0) };
+        let type_u8 = slice[0];
         Ok(match type_u8 {
             MLD_TYPE_LISTENER_QUERY => {
                 if slice.len() == ListenerQueryType::LEN {
-                    // SAFETY: length is exactly 24.
-                    MldSlice::ListenerQuery(unsafe {
-                        ListenerQuerySlice::from_slice_unchecked(slice)
-                    })
+                    MldSlice::ListenerQuery(ListenerQuerySlice::new(slice))
                 } else if slice.len() >= ListenerQueryWithSourcesHeader::LEN {
-                    // SAFETY: length >= 28, so bytes 26..28 exist.
-                    let num_of_sources =
-                        usize::from(unsafe { get_unchecked_be_u16(slice.as_ptr().add(26)) });
+                    let num_of_sources = usize::from(u16::from_be_bytes([slice[26], slice[27]]));
                     let required_len = ListenerQueryWithSourcesHeader::LEN + num_of_sources * 16;
                     if slice.len() < required_len {
                         return Err(LenError {
@@ -93,10 +87,7 @@ impl<'a> MldSlice<'a> {
                             layer_start_offset: 0,
                         });
                     }
-                    // SAFETY: length >= 28 + num_of_sources * 16.
-                    MldSlice::ListenerQueryWithSources(unsafe {
-                        ListenerQueryWithSourcesSlice::from_slice_unchecked(slice)
-                    })
+                    MldSlice::ListenerQueryWithSources(ListenerQueryWithSourcesSlice::new(slice))
                 } else {
                     let required_len = if slice.len() < ListenerQueryType::LEN {
                         ListenerQueryType::LEN
@@ -122,10 +113,7 @@ impl<'a> MldSlice<'a> {
                         layer_start_offset: 0,
                     });
                 }
-                // SAFETY: length >= 24.
-                MldSlice::ListenerReportV1(unsafe {
-                    ListenerReportV1Slice::from_slice_unchecked(slice)
-                })
+                MldSlice::ListenerReportV1(ListenerReportV1Slice::new(slice))
             }
             MLDV1_TYPE_LISTENER_DONE => {
                 if slice.len() < ListenerDoneType::LEN {
@@ -137,17 +125,14 @@ impl<'a> MldSlice<'a> {
                         layer_start_offset: 0,
                     });
                 }
-                // SAFETY: length >= 24.
-                MldSlice::ListenerDone(unsafe { ListenerDoneSlice::from_slice_unchecked(slice) })
+                MldSlice::ListenerDone(ListenerDoneSlice::new(slice))
             }
             // MLDv2 Multicast Address Records are variable-length and validated
             // lazily by `ListenerReportV2Slice::multicast_address_records`.
-            // SAFETY: length >= 8.
-            MLDV2_TYPE_LISTENER_REPORT => MldSlice::ListenerReportV2(unsafe {
-                ListenerReportV2Slice::from_slice_unchecked(slice)
-            }),
-            // SAFETY: length >= 8.
-            _ => MldSlice::Unknown(unsafe { MldUnknownSlice::from_slice_unchecked(slice) }),
+            MLDV2_TYPE_LISTENER_REPORT => {
+                MldSlice::ListenerReportV2(ListenerReportV2Slice::new(slice))
+            }
+            _ => MldSlice::Unknown(MldUnknownSlice::new(slice)),
         })
     }
 
@@ -180,37 +165,27 @@ impl<'a> MldSlice<'a> {
     /// Returns the ICMPv6 "type" byte (byte 0) in the MLD header.
     #[inline]
     pub fn type_u8(&self) -> u8 {
-        // SAFETY: from_slice guarantees at least 8 bytes.
-        unsafe { *self.slice().get_unchecked(0) }
+        self.slice()[0]
     }
 
     /// Returns the ICMPv6 "code" / reserved byte (byte 1) in the MLD header.
     #[inline]
     pub fn code_u8(&self) -> u8 {
-        // SAFETY: from_slice guarantees at least 8 bytes.
-        unsafe { *self.slice().get_unchecked(1) }
+        self.slice()[1]
     }
 
     /// Returns the "checksum" value in the MLD header.
     #[inline]
     pub fn checksum(&self) -> u16 {
-        // SAFETY: from_slice guarantees at least 8 bytes.
-        unsafe { get_unchecked_be_u16(self.slice().as_ptr().add(2)) }
+        let slice = self.slice();
+        u16::from_be_bytes([slice[2], slice[3]])
     }
 
     /// Returns bytes 4 through 7 in the MLD header.
     #[inline]
     pub fn bytes4to7(&self) -> [u8; 4] {
         let slice = self.slice();
-        // SAFETY: from_slice guarantees at least 8 bytes.
-        unsafe {
-            [
-                *slice.get_unchecked(4),
-                *slice.get_unchecked(5),
-                *slice.get_unchecked(6),
-                *slice.get_unchecked(7),
-            ]
-        }
+        [slice[4], slice[5], slice[6], slice[7]]
     }
 
     /// Returns a slice to the bytes not covered by `.header()`.

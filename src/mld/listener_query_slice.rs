@@ -1,4 +1,4 @@
-use crate::{get_unchecked_be_u16, mld::*};
+use crate::mld::*;
 
 /// Zero-copy slice of an MLDv1 "Multicast Listener Query" (type `130`,
 /// exactly 24 octets long).
@@ -26,15 +26,10 @@ pub struct ListenerQuerySlice<'a> {
 }
 
 impl<'a> ListenerQuerySlice<'a> {
-    /// Creates a slice from bytes without checking that they contain a
-    /// valid MLDv1 query.
-    ///
-    /// # Safety
-    ///
-    /// The caller must guarantee that `slice` is at least
+    /// Creates a slice from bytes already validated to be at least
     /// [`ListenerQueryType::LEN`] (24) bytes long.
     #[inline]
-    pub(crate) unsafe fn from_slice_unchecked(slice: &'a [u8]) -> ListenerQuerySlice<'a> {
+    pub(crate) fn new(slice: &'a [u8]) -> ListenerQuerySlice<'a> {
         debug_assert!(slice.len() >= ListenerQueryType::LEN);
         ListenerQuerySlice { slice }
     }
@@ -42,15 +37,13 @@ impl<'a> ListenerQuerySlice<'a> {
     /// Returns the "checksum" value stored in the MLD header.
     #[inline]
     pub fn checksum(&self) -> u16 {
-        // SAFETY: from_slice_unchecked guarantees at least 24 bytes.
-        unsafe { get_unchecked_be_u16(self.slice.as_ptr().add(2)) }
+        u16::from_be_bytes([self.slice[2], self.slice[3]])
     }
 
     /// The maximum response delay in milliseconds.
     #[inline]
     pub fn max_response_delay(&self) -> u16 {
-        // SAFETY: from_slice_unchecked guarantees at least 24 bytes.
-        unsafe { get_unchecked_be_u16(self.slice.as_ptr().add(4)) }
+        u16::from_be_bytes([self.slice[4], self.slice[5]])
     }
 
     /// The multicast address being queried.

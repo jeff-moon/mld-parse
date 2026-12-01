@@ -1,4 +1,4 @@
-use crate::{get_unchecked_be_u16, mld::*};
+use crate::mld::*;
 
 /// Zero-copy slice of an MLDv1 "Multicast Listener Done" (type `132`,
 /// at least 24 octets long).
@@ -8,14 +8,10 @@ pub struct ListenerDoneSlice<'a> {
 }
 
 impl<'a> ListenerDoneSlice<'a> {
-    /// Creates a slice from bytes without checking the length.
-    ///
-    /// # Safety
-    ///
-    /// The caller must guarantee that `slice` is at least
+    /// Creates a slice from bytes already validated to be at least
     /// [`ListenerDoneType::LEN`] (24) bytes long.
     #[inline]
-    pub(crate) unsafe fn from_slice_unchecked(slice: &'a [u8]) -> ListenerDoneSlice<'a> {
+    pub(crate) fn new(slice: &'a [u8]) -> ListenerDoneSlice<'a> {
         debug_assert!(slice.len() >= ListenerDoneType::LEN);
         ListenerDoneSlice { slice }
     }
@@ -23,8 +19,7 @@ impl<'a> ListenerDoneSlice<'a> {
     /// Returns the "checksum" value stored in the MLD header.
     #[inline]
     pub fn checksum(&self) -> u16 {
-        // SAFETY: from_slice_unchecked guarantees at least 24 bytes.
-        unsafe { get_unchecked_be_u16(self.slice.as_ptr().add(2)) }
+        u16::from_be_bytes([self.slice[2], self.slice[3]])
     }
 
     /// The multicast address being left.
@@ -46,13 +41,7 @@ impl<'a> ListenerDoneSlice<'a> {
     /// Returns any trailing bytes after the 24-byte MLDv1 done message.
     #[inline]
     pub fn payload(&self) -> &'a [u8] {
-        // SAFETY: from_slice_unchecked guarantees at least 24 bytes.
-        unsafe {
-            core::slice::from_raw_parts(
-                self.slice.as_ptr().add(ListenerDoneType::LEN),
-                self.slice.len() - ListenerDoneType::LEN,
-            )
-        }
+        &self.slice[ListenerDoneType::LEN..]
     }
 
     /// Returns the slice containing the entire MLD message.

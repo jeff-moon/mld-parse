@@ -87,8 +87,10 @@ impl ListenerQueryWithSourcesHeader {
     /// Extracts the QRV (Querier's Robustness Variable) from `raw_byte_24`.
     #[inline]
     pub const fn qrv(&self) -> Qrv {
-        // SAFETY: Masked to 3 bits (0..=7), which is always <= Qrv::MAX_U8.
-        unsafe { Qrv::new_unchecked(self.raw_byte_24 & Self::RAW_BYTE_24_MASK_QRV) }
+        match Qrv::try_new(self.raw_byte_24 & Self::RAW_BYTE_24_MASK_QRV) {
+            Ok(v) => v,
+            Err(_) => unreachable!(),
+        }
     }
 
     /// Sets the QRV (Querier's Robustness Variable) in `raw_byte_24`.

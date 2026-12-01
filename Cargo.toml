@@ -1,0 +1,30 @@
+[package]
+name = "mld-parse"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.83.0"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+description = "Zero-copy MLD (Multicast Listener Discovery v1/v2) parsing, serialization, and etherparse PacketBuilder support"
+documentation = "https://docs.rs/mld-parse"
+# repository = "https://github.com/<your-org>/mld-parse"
+keywords = ["mld", "mldv2", "ipv6", "etherparse", "networking"]
+categories = [
+    "network-programming",
+    "parser-implementations",
+    "no-std",
+    "no-std::no-alloc",
+]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[features]
+default = ["std"]
+alloc = ["etherparse/alloc"]
+std = ["alloc", "arrayvec/std", "etherparse/std"]
+
+[dependencies]
+arrayvec = { version = "0.7.2", default-features = false }
+etherparse = { version = "0.21.1", default-features = false }
